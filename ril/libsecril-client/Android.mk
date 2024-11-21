@@ -26,5 +26,6 @@ endif
 
 LOCAL_MODULE:= libsecril-client
 LOCAL_VENDOR_MODULE := true
+LOCAL_C_INCLUDES += hardware/ril/include
 
 include $(BUILD_SHARED_LIBRARY)
