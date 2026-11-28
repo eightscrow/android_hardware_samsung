@@ -2449,6 +2449,9 @@ int start_voice_call(struct audio_device *adev)
     /* set cached volume */
     set_voice_volume_l(adev, adev->voice.volume);
 
+    /* The framework may set mute before the call starts or the route restarts it. */
+    set_voice_session_mic_mute(adev->voice.session, adev->mic_mute);
+
 exit:
     ALOGV("%s: exit", __func__);
     return ret;
