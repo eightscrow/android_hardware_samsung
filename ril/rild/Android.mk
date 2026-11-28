@@ -15,7 +15,9 @@ LOCAL_MODULE := rild-samsung
 LOCAL_OVERRIDES_MODULES := rild
 LOCAL_VENDOR_MODULE := true
 LOCAL_MODULE_RELATIVE_PATH := hw
-LOCAL_SRC_FILES := ../../../ril/rild/rild.c
+LOCAL_SRC_FILES := \
+    ../../../ril/rild/rild.c \
+    sdk_version.c
 LOCAL_SHARED_LIBRARIES := \
     libcutils \
     libdl \
