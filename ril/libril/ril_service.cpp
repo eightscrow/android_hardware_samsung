@@ -8584,8 +8584,20 @@ void radio::registerService(RIL_RadioFunctions *callbacks, CommandInfo *commands
 
         radioService[i] = new RadioImpl;
         radioService[i]->mSlotId = i;
-        RLOGD("registerService: starting IRadio %s", serviceNames[i]);
-        android::status_t status = radioService[i]->registerAsService(serviceNames[i]);
+#ifdef RIL_RADIO_BACKEND_INSTANCE
+        // An IRadio wrapper serves the slot name over this service, and its
+        // registration covers IRadio 1.0 as well. Under the slot name this
+        // service would be replaced and lost to a restarted wrapper.
+        std::string radioServiceName = std::string(serviceNames[i]) + "-backend";
+#else
+        std::string radioServiceName = serviceNames[i];
+#endif
+        RLOGD("registerService: starting IRadio %s", radioServiceName.c_str());
+        android::status_t status = radioService[i]->registerAsService(radioServiceName);
+        if (status != android::OK) {
+            RLOGE("registerService: cannot register IRadio %s: %d", radioServiceName.c_str(),
+                    status);
+        }
 
         if (kOemHookEnabled) {
             oemHookService[i] = new OemHookImpl;
