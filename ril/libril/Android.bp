@@ -73,6 +73,9 @@ cc_library_shared {
     }) + select(soong_config_variable("samsungVars", "ril_point_to_point_data"), {
         true: ["-DRIL_POINT_TO_POINT_DATA"],
         default: [],
+    }) + select(soong_config_variable("samsungVars", "ril_smsc_international_plus"), {
+        true: ["-DRIL_SMSC_INTERNATIONAL_PLUS"],
+        default: [],
     }) + select(soong_config_variable("samsungVars", "ril_radio_backend_instance"), {
         true: ["-DRIL_RADIO_BACKEND_INSTANCE"],
         default: [],

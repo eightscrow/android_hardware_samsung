@@ -5508,6 +5508,22 @@ int radio::exitEmergencyCallbackModeResponse(int slotId,
     return 0;
 }
 
+// The RIL answers in the +CSCA form of TS 27.005 but leaves out the plus of
+// an international address ("<digits>",145). The framework keeps only the
+// digits and sends the address with every SMS as a number of unknown type,
+// which the network refuses. Add the plus for type 145.
+static hidl_string convertSmscAddress(const char *smsc) {
+#ifdef RIL_SMSC_INTERNATIONAL_PLUS
+    if (smsc != NULL && smsc[0] == '"' && smsc[1] >= '0' && smsc[1] <= '9') {
+        const char *end = strchr(smsc + 1, '"');
+        if (end != NULL && strcmp(end, "\",145") == 0) {
+            return hidl_string(std::string("\"+") + (smsc + 1));
+        }
+    }
+#endif
+    return convertCharPtrToHidlString(smsc);
+}
+
 int radio::getSmscAddressResponse(int slotId,
                                   int responseType, int serial, RIL_Errno e,
                                   void *response, size_t responseLen) {
@@ -5520,7 +5536,7 @@ int radio::getSmscAddressResponse(int slotId,
         populateResponseInfo(responseInfo, serial, responseType, e);
         Return<void> retStatus
                 = radioService[slotId]->mRadioResponse->getSmscAddressResponse(responseInfo,
-                convertCharPtrToHidlString((char *) response));
+                convertSmscAddress((char *) response));
         radioService[slotId]->checkReturnStatus(retStatus);
     } else {
         RLOGE("getSmscAddressResponse: radioService[%d]->mRadioResponse == NULL", slotId);
