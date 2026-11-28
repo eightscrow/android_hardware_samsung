@@ -7118,6 +7118,30 @@ void convertRilSignalStrengthToHal(void *response, size_t responseLen,
     } else {
         convertRilSignalStrengthToHalV10(response, responseLen, signalStrength);
     }
+#ifdef SAMSUNG_LEGACY_GW_SIGNAL
+    // This GSM-only RIL mirrors GW ASU into the CDMA and EVDO fields.
+    signalStrength.cdma.dbm = -1;
+    signalStrength.cdma.ecio = -1;
+    signalStrength.evdo.dbm = -1;
+    signalStrength.evdo.ecio = -1;
+    signalStrength.evdo.signalNoiseRatio = -1;
+    signalStrength.gw.bitErrorRate &= 0xff;
+    if (responseLen == sizeof(RIL_SignalStrength_v10)) {
+        // The response builder does not populate the LTE timing-advance slot.
+        signalStrength.lte.timingAdvance = INT_MAX;
+        // IPC reports this tuple when no LTE measurement is supplied.
+        if (signalStrength.lte.signalStrength == 0
+                && signalStrength.lte.rsrp == INT_MAX
+                && signalStrength.lte.rsrq == 0
+                && signalStrength.lte.rssnr == -200
+                && signalStrength.lte.cqi == 0) {
+            signalStrength.lte.signalStrength = 99;
+            signalStrength.lte.rsrq = INT_MAX;
+            signalStrength.lte.rssnr = INT_MAX;
+            signalStrength.lte.cqi = INT_MAX;
+        }
+    }
+#endif
 }
 
 int radio::currentSignalStrengthInd(int slotId,

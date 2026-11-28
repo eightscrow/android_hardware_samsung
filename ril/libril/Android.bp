@@ -67,6 +67,9 @@ cc_library_shared {
     }) + select(soong_config_variable("samsungVars", "disable_rild_oem_hook"), {
         true: ["-DOEM_HOOK_DISABLED"],
         default: [],
+    }) + select(soong_config_variable("samsungVars", "ril_legacy_gw_signal"), {
+        true: ["-DSAMSUNG_LEGACY_GW_SIGNAL"],
+        default: [],
     }),
     sanitize: {
         integer_overflow: true,
