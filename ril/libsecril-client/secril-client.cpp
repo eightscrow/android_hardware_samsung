@@ -1154,7 +1154,7 @@ static bool isValidSoundType(SoundType type) {
 
 
 static bool isValidAudioPath(AudioPath path) {
-    return (path >= SOUND_AUDIO_PATH_EARPIECE && path <= OEM_SND_AUDIO_PATH_BT_WB_NSEC_OFF);
+    return (path >= SOUND_AUDIO_PATH_EARPIECE && path <= SOUND_AUDIO_PATH_BLUETOOTH_WB_NO_NR);
 }
 
 
