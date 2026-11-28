@@ -1138,7 +1138,7 @@ error:
     FreeToken(&(client_prv->token_pool), token);
     ClearReqHistory(client_prv, token);
 
-    if (ret == -EPIPE || ret == -EBADFD) {
+    if (ret == -EPIPE || ret == -EBADF) {
         close(client_prv->sock);
         client_prv->sock = -1;
         client_prv->b_connect = 0;
@@ -1233,18 +1233,30 @@ static void * RxReaderFunc(void *param) {
     if (client_prv == NULL)
         return NULL;
 
-    maxfd = max(client_prv->sock, client_prv->pipefd[0]) + 1;
-
-    printf("[*] %s() b_connect=%d, maxfd=%d\n", __FUNCTION__, client_prv->b_connect, maxfd);
+    printf("[*] %s() b_connect=%d\n", __FUNCTION__, client_prv->b_connect);
     while (client_prv->b_connect) {
+        // A failed send closes the socket from the caller's thread.
+        int sock = client_prv->sock;
+        if (sock < 0) {
+            client_prv->b_connect = 0;
+            if (client_prv->p_rs) {
+                record_stream_free(client_prv->p_rs);
+                client_prv->p_rs = NULL;
+            }
+            if (client_prv->err_cb)
+                client_prv->err_cb(client_prv->err_cb_data, RIL_CLIENT_ERR_CONNECT);
+            return NULL;
+        }
+        maxfd = max(sock, client_prv->pipefd[0]) + 1;
+
         FD_ZERO(&(client_prv->sock_rfds));
 
-        FD_SET(client_prv->sock, &(client_prv->sock_rfds));
+        FD_SET(sock, &(client_prv->sock_rfds));
         FD_SET(client_prv->pipefd[0], &(client_prv->sock_rfds));
 
         RLOGV("[*] %s() b_connect=%d\n", __FUNCTION__, client_prv->b_connect);
         if (select(maxfd, &(client_prv->sock_rfds), NULL, NULL, NULL) > 0) {
-            if (FD_ISSET(client_prv->sock, &(client_prv->sock_rfds))) {
+            if (FD_ISSET(sock, &(client_prv->sock_rfds))) {
                 // Read incoming data
                 for (;;) {
                     // loop until EAGAIN/EINTR, end of stream, or other error
@@ -1301,12 +1313,15 @@ static void * RxReaderFunc(void *param) {
                 }
             }
         } else {
+            if (errno == EINTR)
+                continue;
+
             RLOGE("%s: select() returned %d\n", __FUNCTION__, -errno);
 
-            if (client_prv->sock > 0) {
+            client_prv->b_connect = 0;
+            if (client_prv->sock >= 0) {
                 close(client_prv->sock);
                 client_prv->sock = -1;
-                client_prv->b_connect = 0;
             }
 
             if (client_prv->p_rs)
@@ -1593,9 +1608,9 @@ static int blockingWrite(int fd, const void *buffer, size_t len) {
             writeOffset += written;
         }
         else {
-            RLOGE ("RIL Response: unexpected error on write errno:%d", errno);
-            close(fd);
-            return -errno;
+            int err = errno;
+            RLOGE ("RIL Response: unexpected error on write errno:%d", err);
+            return -err;
         }
     }
 
