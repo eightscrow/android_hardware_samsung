@@ -74,12 +74,36 @@ struct pcm_config pcm_config_voice_sco_wb = {
 int start_voice_call(struct audio_device *adev);
 int stop_voice_call(struct audio_device *adev);
 
+/*
+ * The output the modem path and the call volume follow. A device without
+ * an earpiece takes the codec's priority (wired, then SCO, then speaker)
+ * and uses the speaker where it would otherwise fall back to the earpiece.
+ */
+static audio_devices_t voice_session_out_device(audio_devices_t devices)
+{
+#ifdef NO_EARPIECE
+    if (devices & AUDIO_DEVICE_OUT_WIRED_HEADSET)
+        return AUDIO_DEVICE_OUT_WIRED_HEADSET;
+    if (devices & AUDIO_DEVICE_OUT_WIRED_HEADPHONE)
+        return AUDIO_DEVICE_OUT_WIRED_HEADPHONE;
+    if (devices & AUDIO_DEVICE_OUT_BLUETOOTH_SCO_HEADSET)
+        return AUDIO_DEVICE_OUT_BLUETOOTH_SCO_HEADSET;
+    if (devices & AUDIO_DEVICE_OUT_BLUETOOTH_SCO_CARKIT)
+        return AUDIO_DEVICE_OUT_BLUETOOTH_SCO_CARKIT;
+    if (devices & AUDIO_DEVICE_OUT_BLUETOOTH_SCO)
+        return AUDIO_DEVICE_OUT_BLUETOOTH_SCO;
+    return AUDIO_DEVICE_OUT_SPEAKER;
+#else
+    return devices;
+#endif
+}
+
 void set_voice_session_audio_path(struct voice_session *session)
 {
     enum _AudioPath device_type;
     int rc;
 
-    switch(session->out_device) {
+    switch (voice_session_out_device(session->out_device)) {
         case AUDIO_DEVICE_OUT_SPEAKER:
             device_type = SOUND_AUDIO_PATH_SPEAKER;
             break;
@@ -329,7 +353,7 @@ void set_voice_session_volume(struct voice_session *session, float volume)
 {
     enum _SoundType sound_type;
 
-    switch (session->out_device) {
+    switch (voice_session_out_device(session->out_device)) {
         case AUDIO_DEVICE_OUT_EARPIECE:
             sound_type = SOUND_TYPE_VOICE;
             break;

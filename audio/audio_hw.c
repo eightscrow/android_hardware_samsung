@@ -589,6 +589,12 @@ static snd_device_t get_output_snd_device(struct audio_device *adev, audio_devic
     }
 
     if (mode == AUDIO_MODE_IN_CALL) {
+#ifdef NO_EARPIECE
+        if (!(devices & (AUDIO_DEVICE_OUT_WIRED_HEADPHONE | AUDIO_DEVICE_OUT_WIRED_HEADSET |
+                         AUDIO_DEVICE_OUT_ALL_SCO))) {
+            devices = AUDIO_DEVICE_OUT_SPEAKER;
+        }
+#endif
         if (devices & AUDIO_DEVICE_OUT_WIRED_HEADPHONE ||
             devices & AUDIO_DEVICE_OUT_WIRED_HEADSET) {
             snd_device = SND_DEVICE_OUT_VOICE_HEADPHONES;
