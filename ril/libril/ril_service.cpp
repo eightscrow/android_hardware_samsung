@@ -7171,6 +7171,26 @@ int radio::currentSignalStrengthInd(int slotId,
     return 0;
 }
 
+// The modem reports a gateway outside the /32 address it assigns. Before
+// Linux 4.15 the kernel checks a route's next hop through the policy rules,
+// which give no route to that gateway, so netd cannot add the default route.
+// The data interface is point-to-point: report the framework's
+// point-to-point gateway (0.0.0.0, ::) for each address family in use.
+static hidl_string convertDataCallGateways(const char *addresses, const char *gateways) {
+#ifdef RIL_POINT_TO_POINT_DATA
+    std::string pointToPoint;
+    if (addresses != NULL && strchr(addresses, '.') != NULL) {
+        pointToPoint = "0.0.0.0";
+    }
+    if (addresses != NULL && strchr(addresses, ':') != NULL) {
+        pointToPoint += pointToPoint.empty() ? "::" : " ::";
+    }
+    return hidl_string(pointToPoint);
+#else
+    return convertCharPtrToHidlString(gateways);
+#endif
+}
+
 void convertRilDataCallToHal(RIL_Data_Call_Response_v6 *dcResponse,
         SetupDataCallResult& dcResult) {
     dcResult.status = (DataCallFailCause) dcResponse->status;
@@ -7184,7 +7204,7 @@ void convertRilDataCallToHal(RIL_Data_Call_Response_v6 *dcResponse,
 #if defined(MODEM_TYPE_XMM6262) || defined(MODEM_TYPE_XMM6260)
     dcResult.gateways = convertCharPtrToHidlString(dcResponse->addresses);
 #else
-    dcResult.gateways = convertCharPtrToHidlString(dcResponse->gateways);
+    dcResult.gateways = convertDataCallGateways(dcResponse->addresses, dcResponse->gateways);
 #endif
     dcResult.pcscf = hidl_string();
     dcResult.mtu = 0;
@@ -7200,7 +7220,7 @@ void convertRilDataCallToHal(RIL_Data_Call_Response_v9 *dcResponse,
     dcResult.ifname = convertCharPtrToHidlString(dcResponse->ifname);
     dcResult.addresses = convertCharPtrToHidlString(dcResponse->addresses);
     dcResult.dnses = convertCharPtrToHidlString(dcResponse->dnses);
-    dcResult.gateways = convertCharPtrToHidlString(dcResponse->gateways);
+    dcResult.gateways = convertDataCallGateways(dcResponse->addresses, dcResponse->gateways);
     dcResult.pcscf = convertCharPtrToHidlString(dcResponse->pcscf);
     dcResult.mtu = 0;
 }
@@ -7215,7 +7235,7 @@ void convertRilDataCallToHal(RIL_Data_Call_Response_v11 *dcResponse,
     dcResult.ifname = convertCharPtrToHidlString(dcResponse->ifname);
     dcResult.addresses = convertCharPtrToHidlString(dcResponse->addresses);
     dcResult.dnses = convertCharPtrToHidlString(dcResponse->dnses);
-    dcResult.gateways = convertCharPtrToHidlString(dcResponse->gateways);
+    dcResult.gateways = convertDataCallGateways(dcResponse->addresses, dcResponse->gateways);
     dcResult.pcscf = convertCharPtrToHidlString(dcResponse->pcscf);
     dcResult.mtu = dcResponse->mtu;
 }
