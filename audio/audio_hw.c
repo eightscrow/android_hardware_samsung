@@ -934,7 +934,9 @@ int disable_snd_device(struct audio_device *adev,
                  * route.
                  */
                 out_snd_device_name = get_snd_device_name(out_uc_info->out_snd_device);
-                audio_route_apply_and_update_path(mixer_card->audio_route, out_snd_device_name);
+                /* Restore the output's values without an extra route reference. */
+                audio_route_apply_path(mixer_card->audio_route, out_snd_device_name);
+                audio_route_update_mixer(mixer_card->audio_route);
             }
 
             amplifier_enable_devices(snd_device, false);
