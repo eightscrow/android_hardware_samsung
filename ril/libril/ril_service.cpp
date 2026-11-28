@@ -814,11 +814,46 @@ Return<void> RadioImpl::getIccCardStatus(int32_t serial) {
     return Void();
 }
 
+// Some modem firmwares count an empty or malformed PIN or PUK as a failed
+// attempt instead of rejecting it locally, and keyguard sends empty codes to
+// query the remaining attempts. Only well-formed codes reach the modem.
+static bool isSimCodeDigits(const hidl_string& code, size_t minLen, size_t maxLen) {
+    const size_t len = code.size();
+    if (len < minLen || len > maxLen || strlen(code.c_str()) != len) {
+        return false;
+    }
+    for (size_t i = 0; i < len; i++) {
+        if (code.c_str()[i] < '0' || code.c_str()[i] > '9') {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool isValidSimPin(const hidl_string& pin) {
+    return isSimCodeDigits(pin, 4, 8);
+}
+
+static bool isValidSimPuk(const hidl_string& puk) {
+    return isSimCodeDigits(puk, 8, 8);
+}
+
+static void rejectSimCodeRequest(int32_t serial, int slotId, int request) {
+    RequestInfo *pRI = android::addRequestToList(serial, slotId, request);
+    if (pRI != NULL) {
+        RIL_onRequestComplete((RIL_Token) pRI, RIL_E_INVALID_ARGUMENTS, NULL, 0);
+    }
+}
+
 Return<void> RadioImpl::supplyIccPinForApp(int32_t serial, const hidl_string& pin,
         const hidl_string& aid) {
 #if VDBG
     RLOGD("supplyIccPinForApp: serial %d", serial);
 #endif
+    if (!isValidSimPin(pin)) {
+        rejectSimCodeRequest(serial, mSlotId, RIL_REQUEST_ENTER_SIM_PIN);
+        return Void();
+    }
     dispatchStrings(serial, mSlotId, RIL_REQUEST_ENTER_SIM_PIN, true,
             2, pin.c_str(), aid.c_str());
     return Void();
@@ -829,6 +864,10 @@ Return<void> RadioImpl::supplyIccPukForApp(int32_t serial, const hidl_string& pu
 #if VDBG
     RLOGD("supplyIccPukForApp: serial %d", serial);
 #endif
+    if (!isValidSimPuk(puk) || !isValidSimPin(pin)) {
+        rejectSimCodeRequest(serial, mSlotId, RIL_REQUEST_ENTER_SIM_PUK);
+        return Void();
+    }
     dispatchStrings(serial, mSlotId, RIL_REQUEST_ENTER_SIM_PUK, true,
             3, puk.c_str(), pin.c_str(), aid.c_str());
     return Void();
@@ -839,6 +878,10 @@ Return<void> RadioImpl::supplyIccPin2ForApp(int32_t serial, const hidl_string& p
 #if VDBG
     RLOGD("supplyIccPin2ForApp: serial %d", serial);
 #endif
+    if (!isValidSimPin(pin2)) {
+        rejectSimCodeRequest(serial, mSlotId, RIL_REQUEST_ENTER_SIM_PIN2);
+        return Void();
+    }
     dispatchStrings(serial, mSlotId, RIL_REQUEST_ENTER_SIM_PIN2, true,
             2, pin2.c_str(), aid.c_str());
     return Void();
@@ -849,6 +892,10 @@ Return<void> RadioImpl::supplyIccPuk2ForApp(int32_t serial, const hidl_string& p
 #if VDBG
     RLOGD("supplyIccPuk2ForApp: serial %d", serial);
 #endif
+    if (!isValidSimPuk(puk2) || !isValidSimPin(pin2)) {
+        rejectSimCodeRequest(serial, mSlotId, RIL_REQUEST_ENTER_SIM_PUK2);
+        return Void();
+    }
     dispatchStrings(serial, mSlotId, RIL_REQUEST_ENTER_SIM_PUK2, true,
             3, puk2.c_str(), pin2.c_str(), aid.c_str());
     return Void();
@@ -859,6 +906,10 @@ Return<void> RadioImpl::changeIccPinForApp(int32_t serial, const hidl_string& ol
 #if VDBG
     RLOGD("changeIccPinForApp: serial %d", serial);
 #endif
+    if (!isValidSimPin(oldPin) || !isValidSimPin(newPin)) {
+        rejectSimCodeRequest(serial, mSlotId, RIL_REQUEST_CHANGE_SIM_PIN);
+        return Void();
+    }
     dispatchStrings(serial, mSlotId, RIL_REQUEST_CHANGE_SIM_PIN, true,
             3, oldPin.c_str(), newPin.c_str(), aid.c_str());
     return Void();
@@ -869,6 +920,10 @@ Return<void> RadioImpl::changeIccPin2ForApp(int32_t serial, const hidl_string& o
 #if VDBG
     RLOGD("changeIccPin2ForApp: serial %d", serial);
 #endif
+    if (!isValidSimPin(oldPin2) || !isValidSimPin(newPin2)) {
+        rejectSimCodeRequest(serial, mSlotId, RIL_REQUEST_CHANGE_SIM_PIN2);
+        return Void();
+    }
     dispatchStrings(serial, mSlotId, RIL_REQUEST_CHANGE_SIM_PIN2, true,
             3, oldPin2.c_str(), newPin2.c_str(), aid.c_str());
     return Void();
@@ -879,6 +934,12 @@ Return<void> RadioImpl::supplyNetworkDepersonalization(int32_t serial,
 #if VDBG
     RLOGD("supplyNetworkDepersonalization: serial %d", serial);
 #endif
+    // Depersonalization codes have no fixed format; reject only codes that
+    // would reach the modem empty or truncated at an embedded NUL.
+    if (netPin.size() == 0 || strlen(netPin.c_str()) != netPin.size()) {
+        rejectSimCodeRequest(serial, mSlotId, RIL_REQUEST_ENTER_NETWORK_DEPERSONALIZATION);
+        return Void();
+    }
     dispatchStrings(serial, mSlotId, RIL_REQUEST_ENTER_NETWORK_DEPERSONALIZATION, true,
             1, netPin.c_str());
     return Void();
@@ -1292,6 +1353,10 @@ Return<void> RadioImpl::setFacilityLockForApp(int32_t serial, const hidl_string&
 #if VDBG
     RLOGD("setFacilityLockForApp: serial %d", serial);
 #endif
+    if ((facility == "SC" || facility == "FD") && !isValidSimPin(password)) {
+        rejectSimCodeRequest(serial, mSlotId, RIL_REQUEST_SET_FACILITY_LOCK);
+        return Void();
+    }
     dispatchStrings(serial, mSlotId, RIL_REQUEST_SET_FACILITY_LOCK, true,
             5, facility.c_str(), lockState ? "1" : "0", password.c_str(),
             (std::to_string(serviceClass)).c_str(), appId.c_str() );
