@@ -1,0 +1,74 @@
+// Copyright 2006 The Android Open Source Project
+// SPDX-FileCopyrightText: 2026 eightscrow
+// SPDX-License-Identifier: Apache-2.0
+
+// The Samsung libril, built next to AOSP's hardware/ril libril under its
+// own name; devices point their RIL blobs at libril-samsung.so and set its
+// board options in samsungVars.
+cc_library_shared {
+    name: "libril-samsung",
+    // The device's telephony/ril.h and vendor RIL headers.
+    defaults: ["samsung_header_path_defaults"],
+    // AOSP's base_vendor.mk installs libril.
+    overrides: ["libril"],
+    vendor: true,
+    srcs: [
+        "ril.cpp",
+        "ril_event.cpp",
+        "RilSapSocket.cpp",
+        "ril_service.cpp",
+        "sap_service.cpp",
+    ],
+    shared_libs: [
+        "android.hardware.radio@1.0",
+        "android.hardware.radio.deprecated@1.0",
+        "libcutils",
+        "libhardware_legacy",
+        "libhidlbase",
+        "liblog",
+        "librilutils",
+        "libutils",
+    ],
+    static_libs: ["libprotobuf-c-nano-enable_malloc"],
+    // After the device headers of the defaults, so that a device's vendor
+    // RIL command lists win.
+    include_dirs: [
+        "hardware/samsung/ril/libril/include",
+        "external/nanopb-c",
+    ],
+    header_libs: ["libril-samsung-headers"],
+    export_header_lib_headers: ["libril-samsung-headers"],
+    cflags: ["-Wno-unused-parameter"] + select(soong_config_variable("samsungVars", "modem_type"), {
+        "xmm6260": ["-DMODEM_TYPE_XMM6260"],
+        "xmm6262": ["-DMODEM_TYPE_XMM6262"],
+        "xmm6360": ["-DMODEM_TYPE_XMM6262"],
+        "m7450": ["-DSAMSUNG_NEXT_GEN_MODEM"],
+        "mdm9x35": ["-DSAMSUNG_NEXT_GEN_MODEM"],
+        "ss333": ["-DSAMSUNG_NEXT_GEN_MODEM"],
+        "tss310": ["-DSAMSUNG_NEXT_GEN_MODEM"],
+        "xmm7260": ["-DSAMSUNG_NEXT_GEN_MODEM"],
+        default: [],
+    }) + select(soong_config_variable("samsungVars", "sim_count"), {
+        "2": [
+            "-DANDROID_MULTI_SIM",
+            "-DDSDA_RILD1",
+            "-DANDROID_SIM_COUNT_2",
+        ],
+        default: [],
+    }) + select(soong_config_variable("samsungVars", "modem_needs_video_call_field"), {
+        true: ["-DNEEDS_VIDEO_CALL_FIELD"],
+        default: [],
+    }) + select(soong_config_variable("samsungVars", "needs_roaming_protocol_field"), {
+        true: ["-DNEEDS_ROAMING_PROTOCOL_FIELD"],
+        default: [],
+    }) + select(soong_config_variable("samsungVars", "needs_ims_type_field"), {
+        true: ["-DNEEDS_IMS_TYPE_FIELD"],
+        default: [],
+    }) + select(soong_config_variable("samsungVars", "disable_rild_oem_hook"), {
+        true: ["-DOEM_HOOK_DISABLED"],
+        default: [],
+    }),
+    sanitize: {
+        integer_overflow: true,
+    },
+}
